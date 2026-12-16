@@ -10,7 +10,7 @@ on:
 
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - name: Install Theos
@@ -18,9 +18,10 @@ jobs:
           git clone --depth=1 https://github.com/theos/theos.git "$HOME/theos"
           brew install ldid
       - name: Build
-        env:
-          THEOS: ${{ env.HOME }}/theos
-        run: make package FINALPACKAGE=1 THEOS_DEVICE_IP=127.0.0.1
+        run: |
+          export THEOS="$HOME/theos"
+          test -f "$THEOS/makefiles/common.mk"
+          make package FINALPACKAGE=1
       - name: Collect dylib
         run: |
           mkdir -p dist
