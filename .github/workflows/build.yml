@@ -17,16 +17,16 @@ jobs:
         run: |
           git clone --depth=1 https://github.com/theos/theos.git "$HOME/theos"
           brew install ldid
-      - name: Build
+      - name: Build dylib
         run: |
           export THEOS="$HOME/theos"
           test -f "$THEOS/makefiles/common.mk"
-          make package FINALPACKAGE=1
+          make clean all FINALPACKAGE=1
       - name: Collect dylib
         run: |
           mkdir -p dist
-          find packages -name '*.deb' -print -exec dpkg-deb -x {} dist \;
-          find dist -name '*.dylib' -exec cp {} dist/xbpj-preview.dylib \;
+          find . -path './.git' -prune -o -type f -name 'xbpj-preview.dylib' -print -exec cp {} dist/xbpj-preview.dylib \;
+          test -f dist/xbpj-preview.dylib
           ldid -S dist/xbpj-preview.dylib
           file dist/xbpj-preview.dylib
       - uses: actions/upload-artifact@v4
