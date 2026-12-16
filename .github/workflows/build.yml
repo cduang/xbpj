@@ -1,0 +1,34 @@
+name: build-dylib
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'Tweak.x'
+      - 'Makefile'
+      - '.github/workflows/build.yml'
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Theos
+        run: |
+          git clone --depth=1 https://github.com/theos/theos.git "$HOME/theos"
+          brew install ldid
+      - name: Build
+        env:
+          THEOS: ${{ env.HOME }}/theos
+        run: make package FINALPACKAGE=1 THEOS_DEVICE_IP=127.0.0.1
+      - name: Collect dylib
+        run: |
+          mkdir -p dist
+          find packages -name '*.deb' -print -exec dpkg-deb -x {} dist \;
+          find dist -name '*.dylib' -exec cp {} dist/xbpj-preview.dylib \;
+          ldid -S dist/xbpj-preview.dylib
+          file dist/xbpj-preview.dylib
+      - uses: actions/upload-artifact@v4
+        with:
+          name: xbpj-preview-dylib
+          path: dist/xbpj-preview.dylib
