@@ -2,6 +2,7 @@
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
 #import <objc/runtime.h>
+#import <dispatch/dispatch.h>
 
 static NSTimeInterval XBPJSeconds(void) {
     double v = [NSProcessInfo.processInfo.environment[@"XBPJ_PREVIEW_SECONDS"] doubleValue];
