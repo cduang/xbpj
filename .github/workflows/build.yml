@@ -12,13 +12,9 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-      - name: Install Theos
+      - name: Install build tools
         run: |
-          git clone --depth=1 --recurse-submodules https://github.com/theos/theos.git "$HOME/theos"
-          cd "$HOME/theos"
-          git submodule update --init --recursive
-          ./bin/update-theos
-          brew install ldid make
+          brew install ldid
       - name: Build dylib with Apple clang
         run: |
           mkdir -p dist
