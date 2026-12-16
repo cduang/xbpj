@@ -20,19 +20,22 @@ jobs:
           git submodule update --init --recursive
           ./bin/update-theos
           brew install ldid make
-      - name: Build dylib
-        run: |
-          export THEOS="$HOME/theos"
-          test -f "$THEOS/makefiles/common.mk"
-          gmake clean all FINALPACKAGE=1
-      - name: Collect dylib
+      - name: Build dylib with Apple clang
         run: |
           mkdir -p dist
-          find . -path './.git' -prune -o -type f -name 'xbpj-preview.dylib' -print -exec cp {} dist/xbpj-preview.dylib \;
-          test -f dist/xbpj-preview.dylib
-          ldid -S dist/xbpj-preview.dylib
+          SDK="$(xcrun --sdk iphoneos --show-sdk-path)"
+          xcrun --sdk iphoneos clang -arch arm64 -isysroot "$SDK" \
+            -miphoneos-version-min=15.0 -fobjc-arc -fblocks -dynamiclib \
+            -Wall -Wextra -Wno-unused-parameter \
+            -framework Foundation -framework UIKit \
+            -install_name @rpath/xbpj-preview.dylib \
+            XBPJ.m -o dist/xbpj-preview.dylib
+          codesign --force --sign - dist/xbpj-preview.dylib
           file dist/xbpj-preview.dylib
+          shasum -a 256 dist/xbpj-preview.dylib > dist/SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: xbpj-preview-dylib
-          path: dist/xbpj-preview.dylib
+          name: xbpj-preview-dylib-arm64
+          path: |
+            dist/xbpj-preview.dylib
+            dist/SHA256SUMS
