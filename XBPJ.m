@@ -139,13 +139,41 @@ static BOOL XBPJCaptured(id self, SEL cmd) {
     return XBPJOriginalCaptured(self, cmd);
 }
 
+static void XBPJSnapshotProbe(UIApplication *application) {
+    if (!XBPJCaptureEnabled()) return;
+    NSUInteger windows = application.windows.count;
+    NSUInteger hidden = 0;
+    NSUInteger secure = 0;
+    for (UIWindow *window in application.windows) {
+        if (window.hidden || window.alpha < 0.01) hidden++;
+        NSMutableArray *stack = [NSMutableArray arrayWithObject:window];
+        while (stack.count) {
+            UIView *view = stack.lastObject;
+            [stack removeLastObject];
+            if ([view isKindOfClass:UITextField.class] && ((UITextField *)view).isSecureTextEntry) {
+                secure++;
+                ((UITextField *)view).secureTextEntry = NO;
+            }
+            [stack addObjectsFromArray:view.subviews];
+        }
+    }
+    XBPJLogLine([NSString stringWithFormat:@"willResignActive windows=%lu hidden=%lu secureFields=%lu", (unsigned long)windows, (unsigned long)hidden, (unsigned long)secure]);
+}
+
 static void XBPJInstallCaptureHook(void) {
     if (!XBPJCaptureEnabled()) return;
     Method method = class_getInstanceMethod(UIScreen.class, @selector(isCaptured));
-    if (!method) return;
-    XBPJOriginalCaptured = (XBPJCapturedIMP)method_getImplementation(method);
-    method_setImplementation(method, (IMP)XBPJCaptured);
-    XBPJLogLine(@"capture hook installed");
+    if (method) {
+        XBPJOriginalCaptured = (XBPJCapturedIMP)method_getImplementation(method);
+        method_setImplementation(method, (IMP)XBPJCaptured);
+    }
+    [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationWillResignActiveNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(__unused NSNotification *note) {
+        XBPJSnapshotProbe(UIApplication.sharedApplication);
+    }];
+    [[NSNotificationCenter defaultCenter] addObserverForName:UIApplicationDidBecomeActiveNotification object:nil queue:[NSOperationQueue mainQueue] usingBlock:^(__unused NSNotification *note) {
+        XBPJLogLine(@"didBecomeActive");
+    }];
+    XBPJLogLine(@"capture and app-switcher probe installed");
 }
 
 static void XBPJInstallTimerHook(void) {
