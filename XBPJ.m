@@ -241,10 +241,25 @@ static BOOL XBPJRelevantText(NSString *text) {
 
 static void XBPJInvoke(id self, SEL cmd, NSString *method, id arguments, id callback) {
     NSString *summary = [NSString stringWithFormat:@"%@ %@", method ?: @"<nil>", arguments ?: @"<nil>"];
-    if (XBPJRelevantText(summary)) {
-        XBPJLogLine([NSString stringWithFormat:@"Flutter relevant invoke: %@", summary]);
-    }
+    if (XBPJRelevantText(summary)) XBPJLogLine([NSString stringWithFormat:@"Flutter native->Dart: %@", summary]);
     XBPJOriginalInvoke(self, cmd, method, arguments, callback);
+}
+
+typedef void (*XBPJSetHandlerIMP)(id, SEL, id);
+static XBPJSetHandlerIMP XBPJOriginalSetHandler;
+static void XBPJSetHandler(id self, SEL cmd, id handler) {
+    if (!handler) {
+        XBPJOriginalSetHandler(self, cmd, handler);
+        return;
+    }
+    id wrapped = ^(id call, id result) {
+        NSString *method = [call valueForKey:@"method"];
+        id arguments = [call valueForKey:@"arguments"];
+        NSString *summary = [NSString stringWithFormat:@"%@ %@", method ?: @"<nil>", arguments ?: @"<nil>"];
+        if (XBPJRelevantText(summary)) XBPJLogLine([NSString stringWithFormat:@"Flutter Dart->native: %@", summary]);
+        ((void (^)(id, id))handler)(call, result);
+    };
+    XBPJOriginalSetHandler(self, cmd, wrapped);
 }
 
 static void XBPJInstallFlutterChannelHooks(void) {
@@ -258,6 +273,12 @@ static void XBPJInstallFlutterChannelHooks(void) {
         XBPJOriginalChannelInit = (XBPJChannelInitIMP)method_getImplementation(initMethod);
         method_setImplementation(initMethod, (IMP)XBPJChannelInit);
         XBPJLogLine(@"FlutterMethodChannel init hook installed");
+    }
+    Method setHandler = class_getInstanceMethod(channel, @selector(setMethodCallHandler:));
+    if (setHandler && !XBPJOriginalSetHandler) {
+        XBPJOriginalSetHandler = (XBPJSetHandlerIMP)method_getImplementation(setHandler);
+        method_setImplementation(setHandler, (IMP)XBPJSetHandler);
+        XBPJLogLine(@"FlutterMethodChannel handler hook installed");
     }
     Method invokeMethod = class_getInstanceMethod(channel, @selector(invokeMethod:arguments:result:));
     if (invokeMethod && !XBPJOriginalInvoke) {
