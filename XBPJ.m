@@ -115,15 +115,46 @@ static BOOL XBPJInstallLogButton(void) {
 - (void)open:(UIButton *)sender {
     UIViewController *root = XBPJTopController(sender.window.rootViewController);
     if (!root) return;
-    UIAlertController *panel = [UIAlertController alertControllerWithTitle:@"XBPJ 诊断日志" message:nil preferredStyle:UIAlertControllerStyleAlert];
-    NSString *text = [XBPJLogLines() componentsJoinedByString:@"\\n"];
-    UITextView *view = [[UITextView alloc] initWithFrame:CGRectMake(0, 0, 260, 260)];
+    NSString *text = [XBPJLogLines() componentsJoinedByString:@"\n"];
+    UIViewController *panel = [UIViewController new];
+    panel.modalPresentationStyle = UIModalPresentationPageSheet;
+    panel.view.backgroundColor = UIColor.systemBackgroundColor;
+    UITextView *view = [[UITextView alloc] initWithFrame:CGRectZero];
+    view.translatesAutoresizingMaskIntoConstraints = NO;
     view.text = text.length ? text : @"暂无日志";
     view.editable = NO;
-    view.backgroundColor = UIColor.clearColor;
+    view.font = [UIFont monospacedSystemFontOfSize:12 weight:UIFontWeightRegular];
     [panel.view addSubview:view];
-    [panel addAction:[UIAlertAction actionWithTitle:@"复制" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) { UIPasteboard.generalPasteboard.string = text; }]];
-    [panel addAction:[UIAlertAction actionWithTitle:@"关闭" style:UIAlertActionStyleCancel handler:nil]];
+    UIButton *copy = [UIButton buttonWithType:UIButtonTypeSystem];
+    copy.translatesAutoresizingMaskIntoConstraints = NO;
+    [copy setTitle:@"复制全部日志" forState:UIControlStateNormal];
+    [copy addAction:[UIAction actionWithHandler:^(__unused UIAction *action) {
+        UIPasteboard.generalPasteboard.string = text;
+        [self dismissViewControllerAnimated:YES completion:nil];
+    }] forControlEvents:UIControlEventTouchUpInside];
+    [panel.view addSubview:copy];
+    UIButton *close = [UIButton buttonWithType:UIButtonTypeSystem];
+    close.translatesAutoresizingMaskIntoConstraints = NO;
+    [close setTitle:@"关闭" forState:UIControlStateNormal];
+    [close addAction:[UIAction actionWithHandler:^(__unused UIAction *action) {
+        [self dismissViewControllerAnimated:YES completion:nil];
+    }] forControlEvents:UIControlEventTouchUpInside];
+    [panel.view addSubview:close];
+    UILayoutGuide *safe = panel.view.safeAreaLayoutGuide;
+    [NSLayoutConstraint activateConstraints:@[
+        [view.topAnchor constraintEqualToAnchor:safe.topAnchor constant:12],
+        [view.leadingAnchor constraintEqualToAnchor:panel.view.leadingAnchor constant:12],
+        [view.trailingAnchor constraintEqualToAnchor:panel.view.trailingAnchor constant:-12],
+        [view.bottomAnchor constraintEqualToAnchor:copy.topAnchor constant:-12],
+        [copy.leadingAnchor constraintEqualToAnchor:panel.view.leadingAnchor constant:24],
+        [copy.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-12],
+        [copy.widthAnchor constraintEqualToConstant:150],
+        [copy.heightAnchor constraintEqualToConstant:44],
+        [close.trailingAnchor constraintEqualToAnchor:panel.view.trailingAnchor constant:-24],
+        [close.bottomAnchor constraintEqualToAnchor:safe.bottomAnchor constant:-12],
+        [close.widthAnchor constraintEqualToConstant:100],
+        [close.heightAnchor constraintEqualToConstant:44]
+    ]];
     [root presentViewController:panel animated:YES completion:nil];
 }
 @end
@@ -195,8 +226,19 @@ static id XBPJChannelInit(id self, SEL cmd, NSString *name, id messenger, id cod
 
 typedef void (*XBPJInvokeIMP)(id, SEL, NSString *, id, id);
 static XBPJInvokeIMP XBPJOriginalInvoke;
+static BOOL XBPJRelevantText(NSString *text) {
+    NSString *value = text.lowercaseString;
+    for (NSString *needle in @[@"preview", @"video", @"room", @"pay", @"payment", @"token", @"expire", @"duration", @"agora", @"rtc", @"live", @"stream", @"guest", @"visitor"]) {
+        if ([value containsString:needle]) return YES;
+    }
+    return NO;
+}
+
 static void XBPJInvoke(id self, SEL cmd, NSString *method, id arguments, id callback) {
-    XBPJLogLine([NSString stringWithFormat:@"Flutter invoke: %@ args=%@", method ?: @"<nil>", arguments ?: @"<nil>"]);
+    NSString *summary = [NSString stringWithFormat:@"%@ %@", method ?: @"<nil>", arguments ?: @"<nil>"];
+    if (XBPJRelevantText(summary)) {
+        XBPJLogLine([NSString stringWithFormat:@"Flutter relevant invoke: %@", summary]);
+    }
     XBPJOriginalInvoke(self, cmd, method, arguments, callback);
 }
 
