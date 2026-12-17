@@ -240,6 +240,34 @@ static BOOL XBPJRelevantText(NSString *text) {
     return NO;
 }
 
+static id XBPJFindValue(id object, NSString *key, NSUInteger depth) {
+    if (!object || depth > 5) return nil;
+    if ([object isKindOfClass:NSDictionary.class]) {
+        NSDictionary *dict = object;
+        id value = dict[key];
+        if (value) return value;
+        for (id child in dict.allValues) {
+            value = XBPJFindValue(child, key, depth + 1);
+            if (value) return value;
+        }
+    } else if ([object isKindOfClass:NSArray.class]) {
+        for (id child in (NSArray *)object) {
+            id value = XBPJFindValue(child, key, depth + 1);
+            if (value) return value;
+        }
+    }
+    return nil;
+}
+
+static NSString *XBPJWebRequestSummary(id arguments) {
+    id request = XBPJFindValue(arguments, @"request", 0) ?: arguments;
+    id url = XBPJFindValue(request, @"url", 0);
+    id mainURL = XBPJFindValue(request, @"mainDocumentURL", 0);
+    id method = XBPJFindValue(request, @"method", 0);
+    if (!url && !mainURL) return @"";
+    return [NSString stringWithFormat:@"url=%@ main=%@ method=%@", url ?: @"<nil>", mainURL ?: @"<nil>", method ?: @"<nil>"];
+}
+
 static NSString *XBPJWebSnippet(NSString *text) {
     if (!text.length) return @"";
     NSArray<NSString *> *needles = @[@"http", @"https", @"fetch(", @"XMLHttpRequest", @"/api/", @"/room", @"/video", @"/pay", @"token", @"preview", @"duration", @"expire", @"live", @"stream", @"rtmp", @"hls", @"m3u8", @"flv"];
@@ -259,8 +287,10 @@ static NSString *XBPJWebSnippet(NSString *text) {
 static void XBPJInvoke(id self, SEL cmd, NSString *method, id arguments, id callback) {
     NSString *summary = [NSString stringWithFormat:@"%@ %@", method ?: @"<nil>", arguments ?: @"<nil>"];
     NSString *snippet = XBPJWebSnippet(summary);
-    if ([method isEqualToString:@"evaluateJavascript"] || snippet.length) {
-        XBPJLogLine([NSString stringWithFormat:@"Flutter WebView %@: %@", method ?: @"<nil>", snippet.length ? snippet : @"no URL/business marker"]);
+    NSString *request = XBPJWebRequestSummary(arguments);
+    if ([method isEqualToString:@"evaluateJavascript"] || request.length || snippet.length) {
+        NSString *detail = request.length ? request : (snippet.length ? snippet : @"no URL/business marker");
+        XBPJLogLine([NSString stringWithFormat:@"Flutter WebView %@: %@", method ?: @"<nil>", detail]);
     }
     XBPJOriginalInvoke(self, cmd, method, arguments, callback);
 }
@@ -280,6 +310,21 @@ static void XBPJSetHandler(id self, SEL cmd, id handler) {
         ((void (^)(id, id))handler)(call, result);
     };
     XBPJOriginalSetHandler(self, cmd, wrapped);
+}
+
+typedef WKNavigation *(*XBPJLoadRequestIMP)(id, SEL, NSURLRequest *);
+static XBPJLoadRequestIMP XBPJOriginalLoadRequest;
+static WKNavigation *XBPJLoadRequest(id self, SEL cmd, NSURLRequest *request) {
+    XBPJLogLine([NSString stringWithFormat:@"WKWebView loadRequest url=%@ method=%@", request.URL.absoluteString ?: @"<nil>", request.HTTPMethod ?: @"<nil>"]);
+    return XBPJOriginalLoadRequest(self, cmd, request);
+}
+
+static void XBPJInstallWebViewHook(void) {
+    Method method = class_getInstanceMethod(WKWebView.class, @selector(loadRequest:));
+    if (!method || XBPJOriginalLoadRequest) return;
+    XBPJOriginalLoadRequest = (XBPJLoadRequestIMP)method_getImplementation(method);
+    method_setImplementation(method, (IMP)XBPJLoadRequest);
+    XBPJLogLine(@"WKWebView loadRequest hook installed");
 }
 
 static void XBPJInstallFlutterChannelHooks(void) {
@@ -319,6 +364,7 @@ __attribute__((constructor)) static void XBPJConstructor(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
         XBPJInstallCaptureHook();
         XBPJInstallFlutterChannelHooks();
+        XBPJInstallWebViewHook();
         XBPJInstallTimerHook();
         XBPXShowDiagnosticWhenReady();
     });
