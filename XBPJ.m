@@ -130,14 +130,14 @@ static BOOL XBPJInstallLogButton(void) {
     [copy setTitle:@"复制全部日志" forState:UIControlStateNormal];
     [copy addAction:[UIAction actionWithHandler:^(__unused UIAction *action) {
         UIPasteboard.generalPasteboard.string = text;
-        [self dismissViewControllerAnimated:YES completion:nil];
+        [panel dismissViewControllerAnimated:YES completion:nil];
     }] forControlEvents:UIControlEventTouchUpInside];
     [panel.view addSubview:copy];
     UIButton *close = [UIButton buttonWithType:UIButtonTypeSystem];
     close.translatesAutoresizingMaskIntoConstraints = NO;
     [close setTitle:@"关闭" forState:UIControlStateNormal];
     [close addAction:[UIAction actionWithHandler:^(__unused UIAction *action) {
-        [self dismissViewControllerAnimated:YES completion:nil];
+        [panel dismissViewControllerAnimated:YES completion:nil];
     }] forControlEvents:UIControlEventTouchUpInside];
     [panel.view addSubview:close];
     UILayoutGuide *safe = panel.view.safeAreaLayoutGuide;
