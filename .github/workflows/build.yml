@@ -12,9 +12,6 @@ jobs:
     runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
-      - name: Install build tools
-        run: |
-          brew install ldid
       - name: Build dylib with Apple clang
         run: |
           mkdir -p dist
