@@ -176,6 +176,40 @@ static void XBPJInstallCaptureHook(void) {
     XBPJLogLine(@"capture and app-switcher probe installed");
 }
 
+typedef id (*XBPJChannelInitIMP)(id, SEL, NSString *, id, id);
+static XBPJChannelInitIMP XBPJOriginalChannelInit;
+static id XBPJChannelInit(id self, SEL cmd, NSString *name, id messenger, id codec) {
+    XBPJLogLine([NSString stringWithFormat:@"Flutter channel init: %@", name ?: @"<nil>"]);
+    return XBPJOriginalChannelInit(self, cmd, name, messenger, codec);
+}
+
+typedef void (*XBPJInvokeIMP)(id, SEL, NSString *, id, id);
+static XBPJInvokeIMP XBPJOriginalInvoke;
+static void XBPJInvoke(id self, SEL cmd, NSString *method, id arguments, id callback) {
+    XBPJLogLine([NSString stringWithFormat:@"Flutter invoke: %@ args=%@", method ?: @"<nil>", arguments ?: @"<nil>"]);
+    XBPJOriginalInvoke(self, cmd, method, arguments, callback);
+}
+
+static void XBPJInstallFlutterChannelHooks(void) {
+    Class channel = objc_getClass("FlutterMethodChannel");
+    if (!channel) {
+        XBPJLogLine(@"FlutterMethodChannel class not loaded");
+        return;
+    }
+    Method initMethod = class_getInstanceMethod(channel, @selector(initWithName:binaryMessenger:codec:));
+    if (initMethod && !XBPJOriginalChannelInit) {
+        XBPJOriginalChannelInit = (XBPJChannelInitIMP)method_getImplementation(initMethod);
+        method_setImplementation(initMethod, (IMP)XBPJChannelInit);
+        XBPJLogLine(@"FlutterMethodChannel init hook installed");
+    }
+    Method invokeMethod = class_getInstanceMethod(channel, @selector(invokeMethod:arguments:result:));
+    if (invokeMethod && !XBPJOriginalInvoke) {
+        XBPJOriginalInvoke = (XBPJInvokeIMP)method_getImplementation(invokeMethod);
+        method_setImplementation(invokeMethod, (IMP)XBPJInvoke);
+        XBPJLogLine(@"FlutterMethodChannel invoke hook installed");
+    }
+}
+
 static void XBPJInstallTimerHook(void) {
     Method method = class_getClassMethod(NSTimer.class, @selector(scheduledTimerWithTimeInterval:target:selector:userInfo:repeats:));
     if (!method) return;
@@ -186,6 +220,7 @@ static void XBPJInstallTimerHook(void) {
 __attribute__((constructor)) static void XBPJConstructor(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
         XBPJInstallCaptureHook();
+        XBPJInstallFlutterChannelHooks();
         XBPJInstallTimerHook();
         XBPJInstallLogButton();
         XBPJShowDiagnostic();
