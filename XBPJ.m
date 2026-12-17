@@ -14,6 +14,11 @@ static BOOL XBPJDiagnosticEnabled(void) {
     return value == nil || ![value isEqualToString:@"0"];
 }
 
+static BOOL XBPJCaptureEnabled(void) {
+    NSString *value = NSProcessInfo.processInfo.environment[@"XBPJ_CAPTURE"];
+    return [value isEqualToString:@"1"];
+}
+
 static NSMutableArray<NSString *> *XBPJLogLines(void) {
     static NSMutableArray<NSString *> *lines;
     static dispatch_once_t onceToken;
@@ -124,6 +129,25 @@ static NSTimer *XBPJScheduledTimer(id self, SEL cmd, NSTimeInterval interval, id
     return XBPJOriginalTimer(self, cmd, interval, target, selector, info, repeats);
 }
 
+typedef BOOL (*XBPJCapturedIMP)(id, SEL);
+static XBPJCapturedIMP XBPJOriginalCaptured;
+static BOOL XBPJCaptured(id self, SEL cmd) {
+    if (XBPJCaptureEnabled()) {
+        XBPJLogLine(@"UIScreen.isCaptured -> NO");
+        return NO;
+    }
+    return XBPJOriginalCaptured(self, cmd);
+}
+
+static void XBPJInstallCaptureHook(void) {
+    if (!XBPJCaptureEnabled()) return;
+    Method method = class_getInstanceMethod(UIScreen.class, @selector(isCaptured));
+    if (!method) return;
+    XBPJOriginalCaptured = (XBPJCapturedIMP)method_getImplementation(method);
+    method_setImplementation(method, (IMP)XBPJCaptured);
+    XBPJLogLine(@"capture hook installed");
+}
+
 static void XBPJInstallTimerHook(void) {
     Method method = class_getClassMethod(NSTimer.class, @selector(scheduledTimerWithTimeInterval:target:selector:userInfo:repeats:));
     if (!method) return;
@@ -133,6 +157,7 @@ static void XBPJInstallTimerHook(void) {
 
 __attribute__((constructor)) static void XBPJConstructor(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
+        XBPJInstallCaptureHook();
         XBPJInstallTimerHook();
         XBPJInstallLogButton();
         XBPJShowDiagnostic();
