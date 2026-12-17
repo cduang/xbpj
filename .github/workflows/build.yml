@@ -19,7 +19,7 @@ jobs:
           xcrun --sdk iphoneos clang -arch arm64 -isysroot "$SDK" \
             -miphoneos-version-min=15.0 -fobjc-arc -fblocks -dynamiclib \
             -Wall -Wextra -Wno-unused-parameter \
-            -framework Foundation -framework UIKit \
+            -framework Foundation -framework UIKit -framework WebKit \
             -install_name @rpath/xbpj-preview.dylib \
             XBPJ.m -o dist/xbpj-preview.dylib
           codesign --force --sign - dist/xbpj-preview.dylib
