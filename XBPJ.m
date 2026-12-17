@@ -1,6 +1,7 @@
 // Objective-C, arm64 iOS dylib, direct Apple clang build
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
+#import <WebKit/WebKit.h>
 #import <objc/runtime.h>
 #import <dispatch/dispatch.h>
 
@@ -239,9 +240,28 @@ static BOOL XBPJRelevantText(NSString *text) {
     return NO;
 }
 
+static NSString *XBPJWebSnippet(NSString *text) {
+    if (!text.length) return @"";
+    NSArray<NSString *> *needles = @[@"http", @"https", @"fetch(", @"XMLHttpRequest", @"/api/", @"/room", @"/video", @"/pay", @"token", @"preview", @"duration", @"expire", @"live", @"stream", @"rtmp", @"hls", @"m3u8", @"flv"];
+    NSMutableArray *hits = [NSMutableArray array];
+    NSString *lower = text.lowercaseString;
+    for (NSString *needle in needles) {
+        NSRange range = [lower rangeOfString:needle.lowercaseString];
+        if (range.location != NSNotFound) {
+            NSUInteger start = range.location > 180 ? range.location - 180 : 0;
+            NSUInteger length = MIN((NSUInteger)360, text.length - start);
+            [hits addObject:[text substringWithRange:NSMakeRange(start, length)]];
+        }
+    }
+    return hits.count ? [hits componentsJoinedByString:@"\n---\n"] : @"";
+}
+
 static void XBPJInvoke(id self, SEL cmd, NSString *method, id arguments, id callback) {
     NSString *summary = [NSString stringWithFormat:@"%@ %@", method ?: @"<nil>", arguments ?: @"<nil>"];
-    if (XBPJRelevantText(summary)) XBPJLogLine([NSString stringWithFormat:@"Flutter native->Dart: %@", summary]);
+    NSString *snippet = XBPJWebSnippet(summary);
+    if ([method isEqualToString:@"evaluateJavascript"] || snippet.length) {
+        XBPJLogLine([NSString stringWithFormat:@"Flutter WebView %@: %@", method ?: @"<nil>", snippet.length ? snippet : @"no URL/business marker"]);
+    }
     XBPJOriginalInvoke(self, cmd, method, arguments, callback);
 }
 
