@@ -14,6 +14,23 @@ static BOOL XBPJDiagnosticEnabled(void) {
     return value == nil || ![value isEqualToString:@"0"];
 }
 
+static NSMutableArray<NSString *> *XBPJLogLines(void) {
+    static NSMutableArray<NSString *> *lines;
+    static dispatch_once_t onceToken;
+    dispatch_once(&onceToken, ^{ lines = [NSMutableArray array]; });
+    return lines;
+}
+
+static void XBPJLogLine(NSString *line) {
+    dispatch_async(dispatch_get_main_queue(), ^{
+        NSMutableArray *lines = XBPJLogLines();
+        NSString *entry = [NSString stringWithFormat:@"%@  %@", [NSDate date], line];
+        [lines addObject:entry];
+        if (lines.count > 200) [lines removeObjectAtIndex:0];
+        [[NSNotificationCenter defaultCenter] postNotificationName:@"XBPJLogUpdated" object:nil];
+    });
+}
+
 static BOOL XBPJTimerSelector(SEL selector) {
     NSString *name = NSStringFromSelector(selector).lowercaseString;
     return [name containsString:@"preview"] || [name containsString:@"countdown"] ||
@@ -32,6 +49,7 @@ static UIViewController *XBPJTopController(UIViewController *root) {
 
 static void XBPJShowDiagnostic(void) {
     if (!XBPJDiagnosticEnabled()) return;
+    XBPJLogLine(@"constructor: diagnostic UI enabled");
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         UIWindow *window = nil;
         for (UIWindowScene *scene in UIApplication.sharedApplication.connectedScenes) {
@@ -51,11 +69,58 @@ static void XBPJShowDiagnostic(void) {
     });
 }
 
+@interface XBPJLogButtonTarget : NSObject
++ (instancetype)shared;
+- (void)open:(UIButton *)sender;
+@end
+
+static void XBPJInstallLogButton(void) {
+    if (!XBPJDiagnosticEnabled()) return;
+    UIWindow *window = nil;
+    for (UIWindowScene *scene in UIApplication.sharedApplication.connectedScenes) {
+        if (scene.activationState != UISceneActivationStateForegroundActive) continue;
+        for (UIWindow *candidate in scene.windows) if (candidate.isKeyWindow) { window = candidate; break; }
+        if (window) break;
+    }
+    if (!window || [window viewWithTag:0x5842504A]) return;
+    UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
+    button.tag = 0x5842504A;
+    button.frame = CGRectMake(window.bounds.size.width - 64, 48, 52, 36);
+    button.autoresizingMask = UIViewAutoresizingFlexibleLeftMargin | UIViewAutoresizingFlexibleBottomMargin;
+    button.backgroundColor = [UIColor colorWithRed:0.95 green:0.20 blue:0.35 alpha:0.92];
+    [button setTitle:@"XBPJ" forState:UIControlStateNormal];
+    [button setTitleColor:UIColor.whiteColor forState:UIControlStateNormal];
+    button.layer.cornerRadius = 8;
+    [button addTarget:[XBPJLogButtonTarget shared] action:@selector(open:) forControlEvents:UIControlEventTouchUpInside];
+    [window addSubview:button];
+}
+
+@implementation XBPJLogButtonTarget
++ (instancetype)shared { static id value; static dispatch_once_t once; dispatch_once(&once, ^{ value = [self new]; }); return value; }
+- (void)open:(UIButton *)sender {
+    UIViewController *root = XBPJTopController(sender.window.rootViewController);
+    if (!root) return;
+    UIAlertController *panel = [UIAlertController alertControllerWithTitle:@"XBPJ 诊断日志" message:nil preferredStyle:UIAlertControllerStyleAlert];
+    NSString *text = [XBPJLogLines() componentsJoinedByString:@"\\n"];
+    UITextView *view = [[UITextView alloc] initWithFrame:CGRectMake(0, 0, 260, 260)];
+    view.text = text.length ? text : @"暂无日志";
+    view.editable = NO;
+    view.backgroundColor = UIColor.clearColor;
+    [panel.view addSubview:view];
+    [panel addAction:[UIAlertAction actionWithTitle:@"复制" style:UIAlertActionStyleDefault handler:^(__unused UIAlertAction *action) { UIPasteboard.generalPasteboard.string = text; }]];
+    [panel addAction:[UIAlertAction actionWithTitle:@"关闭" style:UIAlertActionStyleCancel handler:nil]];
+    [root presentViewController:panel animated:YES completion:nil];
+}
+@end
+
 // Correct class-method signature: NSTimer * return value is required.
 typedef NSTimer *(*XBPJTimerIMP)(id, SEL, NSTimeInterval, id, SEL, id, BOOL);
 static XBPJTimerIMP XBPJOriginalTimer;
 static NSTimer *XBPJScheduledTimer(id self, SEL cmd, NSTimeInterval interval, id target, SEL selector, id info, BOOL repeats) {
-    if (XBPJTimerSelector(selector)) interval = XBPJSeconds();
+    if (XBPJTimerSelector(selector)) {
+        XBPJLogLine([NSString stringWithFormat:@"NSTimer %@ %.2f -> %.2f", NSStringFromSelector(selector), interval, XBPJSeconds()]);
+        interval = XBPJSeconds();
+    }
     return XBPJOriginalTimer(self, cmd, interval, target, selector, info, repeats);
 }
 
@@ -69,6 +134,7 @@ static void XBPJInstallTimerHook(void) {
 __attribute__((constructor)) static void XBPJConstructor(void) {
     dispatch_async(dispatch_get_main_queue(), ^{
         XBPJInstallTimerHook();
+        XBPJInstallLogButton();
         XBPJShowDiagnostic();
     });
 }
