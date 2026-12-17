@@ -42,6 +42,9 @@ static BOOL XBPJTimerSelector(SEL selector) {
            [name containsString:@"expire"] || [name containsString:@"paytime"];
 }
 
+static BOOL XBPJInstallLogButton(void);
+static void XBPXShowDiagnosticWhenReady(void);
+
 static UIViewController *XBPJTopController(UIViewController *root) {
     UIViewController *current = root;
     while (current.presentedViewController) current = current.presentedViewController;
@@ -52,10 +55,14 @@ static UIViewController *XBPJTopController(UIViewController *root) {
     return current;
 }
 
-static void XBPJShowDiagnostic(void) {
+static void XBPXShowDiagnosticWhenReady(void) {
     if (!XBPJDiagnosticEnabled()) return;
-    XBPJLogLine(@"constructor: diagnostic UI enabled");
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if (!XBPJInstallLogButton()) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.0 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{ XBPXShowDiagnosticWhenReady(); });
+            return;
+        }
+        XBPJLogLine(@"diagnostic UI ready");
         UIWindow *window = nil;
         for (UIWindowScene *scene in UIApplication.sharedApplication.connectedScenes) {
             if (scene.activationState != UISceneActivationStateForegroundActive) continue;
@@ -79,15 +86,16 @@ static void XBPJShowDiagnostic(void) {
 - (void)open:(UIButton *)sender;
 @end
 
-static void XBPJInstallLogButton(void) {
-    if (!XBPJDiagnosticEnabled()) return;
+static BOOL XBPJInstallLogButton(void) {
+    if (!XBPJDiagnosticEnabled()) return NO;
     UIWindow *window = nil;
     for (UIWindowScene *scene in UIApplication.sharedApplication.connectedScenes) {
         if (scene.activationState != UISceneActivationStateForegroundActive) continue;
         for (UIWindow *candidate in scene.windows) if (candidate.isKeyWindow) { window = candidate; break; }
         if (window) break;
     }
-    if (!window || [window viewWithTag:0x5842504A]) return;
+    if (!window) return NO;
+    if ([window viewWithTag:0x5842504A]) return YES;
     UIButton *button = [UIButton buttonWithType:UIButtonTypeSystem];
     button.tag = 0x5842504A;
     button.frame = CGRectMake(window.bounds.size.width - 64, 48, 52, 36);
@@ -98,6 +106,8 @@ static void XBPJInstallLogButton(void) {
     button.layer.cornerRadius = 8;
     [button addTarget:[XBPJLogButtonTarget shared] action:@selector(open:) forControlEvents:UIControlEventTouchUpInside];
     [window addSubview:button];
+    XBPJLogLine([NSString stringWithFormat:@"diagnostic button installed on %@", window]);
+    return YES;
 }
 
 @implementation XBPJLogButtonTarget
@@ -222,7 +232,6 @@ __attribute__((constructor)) static void XBPJConstructor(void) {
         XBPJInstallCaptureHook();
         XBPJInstallFlutterChannelHooks();
         XBPJInstallTimerHook();
-        XBPJInstallLogButton();
-        XBPJShowDiagnostic();
+        XBPXShowDiagnosticWhenReady();
     });
 }
