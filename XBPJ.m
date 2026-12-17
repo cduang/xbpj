@@ -119,7 +119,7 @@ static BOOL XBPJInstallLogButton(void) {
     UIViewController *panel = [UIViewController new];
     panel.modalPresentationStyle = UIModalPresentationPageSheet;
     panel.view.backgroundColor = UIColor.systemBackgroundColor;
-    UITextView *view = [[UITextView alloc] initWithFrame:CGRectZero];
+    UITextView *view = [[UITextView alloc] initWithFrame:CGRectMake(0, 0, 0, 0)];
     view.translatesAutoresizingMaskIntoConstraints = NO;
     view.text = text.length ? text : @"暂无日志";
     view.editable = NO;
@@ -182,10 +182,15 @@ static BOOL XBPJCaptured(id self, SEL cmd) {
 
 static void XBPJSnapshotProbe(UIApplication *application) {
     if (!XBPJCaptureEnabled()) return;
-    NSUInteger windows = application.windows.count;
+    NSMutableArray<UIWindow *> *allWindows = [NSMutableArray array];
+    for (UIWindowScene *scene in application.connectedScenes) {
+        if (![scene isKindOfClass:UIWindowScene.class]) continue;
+        [allWindows addObjectsFromArray:scene.windows];
+    }
+    NSUInteger windows = allWindows.count;
     NSUInteger hidden = 0;
     NSUInteger secure = 0;
-    for (UIWindow *window in application.windows) {
+    for (UIWindow *window in allWindows) {
         if (window.hidden || window.alpha < 0.01) hidden++;
         NSMutableArray *stack = [NSMutableArray arrayWithObject:window];
         while (stack.count) {
