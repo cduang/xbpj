@@ -353,6 +353,36 @@ static void XBPJInstallFlutterChannelHooks(void) {
     }
 }
 
+static void XBPJScanAgoraMethods(void) {
+    NSArray<NSString *> *prefixes = @[@"AgoraRtc", @"AgoraMedia", @"AgoraVideo", @"AgoraAudio"];
+    unsigned int classCount = 0;
+    Class *classes = objc_copyClassList(&classCount);
+    NSUInteger hits = 0;
+    for (unsigned int i = 0; i < classCount; i++) {
+        NSString *className = NSStringFromClass(classes[i]);
+        BOOL relevantClass = NO;
+        for (NSString *prefix in prefixes) if ([className hasPrefix:prefix]) { relevantClass = YES; break; }
+        if (!relevantClass) continue;
+        unsigned int methodCount = 0;
+        Method *methods = class_copyMethodList(classes[i], &methodCount);
+        for (unsigned int j = 0; j < methodCount; j++) {
+            SEL selector = method_getName(methods[j]);
+            NSString *name = NSStringFromSelector(selector).lowercaseString;
+            if ([name containsString:@"join"] || [name containsString:@"leave"] || [name containsString:@"token"] ||
+                [name containsString:@"channel"] || [name containsString:@"preview"] || [name containsString:@"stream"] ||
+                [name containsString:@"publish"] || [name containsString:@"play"]) {
+                XBPJLogLine([NSString stringWithFormat:@"Agora method %@ %@", className, NSStringFromSelector(selector)]);
+                hits++;
+                if (hits >= 120) break;
+            }
+        }
+        free(methods);
+        if (hits >= 120) break;
+    }
+    free(classes);
+    XBPJLogLine([NSString stringWithFormat:@"Agora method scan complete hits=%lu", (unsigned long)hits]);
+}
+
 static void XBPJInstallTimerHook(void) {
     Method method = class_getClassMethod(NSTimer.class, @selector(scheduledTimerWithTimeInterval:target:selector:userInfo:repeats:));
     if (!method) return;
@@ -365,6 +395,7 @@ __attribute__((constructor)) static void XBPJConstructor(void) {
         XBPJInstallCaptureHook();
         XBPJInstallFlutterChannelHooks();
         XBPJInstallWebViewHook();
+        XBPJScanAgoraMethods();
         XBPJInstallTimerHook();
         XBPXShowDiagnosticWhenReady();
     });
